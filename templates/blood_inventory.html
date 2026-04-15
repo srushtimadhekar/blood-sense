@@ -4,6 +4,23 @@
 <div class="container my-5">
     <h2 class="text-center mb-4">Blood Inventory</h2>
 
+    <!-- Alert Banner -->
+    {% if counts.critical > 0 %}
+    <div style="background:#FCEBEB; border:0.5px solid #E24B4A; border-radius:8px;
+                padding:12px 16px; margin-bottom:16px; color:#A32D2D; font-size:14px;">
+        <strong>{{ counts.critical }} critical item(s)</strong> need immediate attention —
+        expired or very low stock.
+        {% if counts.warning > 0 %}
+            Also {{ counts.warning }} warning(s).
+        {% endif %}
+    </div>
+    {% elif counts.warning > 0 %}
+    <div style="background:#FAEEDA; border:0.5px solid #BA7517; border-radius:8px;
+                padding:12px 16px; margin-bottom:16px; color:#633806; font-size:14px;">
+        <strong>{{ counts.warning }} item(s)</strong> have low stock or are expiring soon.
+    </div>
+    {% endif %}
+
     <!-- Search Form -->
     <form method="POST" class="mb-4">
         <div class="row">
@@ -17,7 +34,7 @@
                 </select>
             </div>
             <div class="col-md-4">
-                <label for="amount" class="form-label">Minimum Amount </label>
+                <label for="amount" class="form-label">Minimum Amount</label>
                 <input type="number" name="amount" id="amount" class="form-control">
             </div>
             <div class="col-md-4">
@@ -34,18 +51,20 @@
                 <tr>
                     <th>ID</th>
                     <th>Blood Group</th>
-                    <th>Amount </th>
+                    <th>Amount</th>
                     <th>Collection Date</th>
                     <th>Expiry Date</th>
                     <th>Product Type</th>
                     <th>Storage Condition</th>
                     <th>Shelf Life (days)</th>
+                    <th>Urgency</th>
                     <th>Action</th>
                 </tr>
             </thead>
             <tbody>
                 {% for item in inventory %}
-                    <tr class="{% if item.expiry_date < current_date %}table-danger{% endif %}">
+                    {% set u = item.urgency %}
+                    <tr class="{% if u.level == 'critical' %}table-danger{% elif u.level == 'warning' %}table-warning{% endif %}">
                         <td>{{ item.id }}</td>
                         <td>{{ item.blood_group }}</td>
                         <td>{{ item.available_units }}</td>
@@ -55,15 +74,32 @@
                         <td>{{ item.storage_conditions }}</td>
                         <td>{{ item.shelf_life }}</td>
                         <td>
-                            <!-- Edit Button -->
+                            {% if u.level == 'critical' %}
+                                <span style="background:#FCEBEB; color:#A32D2D; font-size:12px;
+                                             padding:3px 10px; border-radius:20px; font-weight:500; white-space:nowrap;">
+                                    Critical &mdash; {{ u.score }}
+                                </span>
+                            {% elif u.level == 'warning' %}
+                                <span style="background:#FAEEDA; color:#633806; font-size:12px;
+                                             padding:3px 10px; border-radius:20px; font-weight:500; white-space:nowrap;">
+                                    Warning &mdash; {{ u.score }}
+                                </span>
+                            {% else %}
+                                <span style="background:#EAF3DE; color:#27500A; font-size:12px;
+                                             padding:3px 10px; border-radius:20px; font-weight:500; white-space:nowrap;">
+                                    OK &mdash; {{ u.score }}
+                                </span>
+                            {% endif %}
+                            <br>
+                            <small style="color:#888; font-size:11px;">{{ u.reason }}</small>
+                        </td>
+                        <td>
                             <a href="{{ url_for('edit_inventory', id=item.id) }}" class="btn btn-warning btn-sm">Edit</a>
-    
-                            <!-- Delete Form -->
                             <form action="{{ url_for('delete_inventory', id=item.id) }}" method="POST" style="display:inline;">
-                            <button type="submit" class="btn btn-danger btn-sm" onclick="return confirm('Are you sure you want to delete this item?')">Delete</button>
+                                <button type="submit" class="btn btn-danger btn-sm"
+                                        onclick="return confirm('Are you sure you want to delete this item?')">Delete</button>
                             </form>
                         </td>
-
                     </tr>
                 {% endfor %}
             </tbody>
@@ -88,7 +124,7 @@
                 </select>
             </div>
             <div class="col-md-2">
-                <label class="form-label">Amount </label>
+                <label class="form-label">Amount</label>
                 <input type="number" name="amount" class="form-control" required>
             </div>
             <div class="col-md-3">
@@ -131,33 +167,33 @@
 <script>
 function setStorageInfo(productType) {
     const storageMap = {
-        "PRBC": { condition: "Store at 2-6°C", shelf: 42 },
-        "Platelets": { condition: "Store at room temperature", shelf: 5 },
-        "FFP": { condition: "Store at -18°C or colder", shelf: 365 }
+        "PRBC":      { condition: "Store at 2-6°C",             shelf: 42  },
+        "Platelets": { condition: "Store at room temperature",  shelf: 5   },
+        "FFP":       { condition: "Store at -18°C or colder",   shelf: 365 }
     };
 
     if (productType in storageMap) {
         document.getElementById('storage_condition').value = storageMap[productType].condition;
-        document.getElementById('shelf_life').value = storageMap[productType].shelf;
+        document.getElementById('shelf_life').value        = storageMap[productType].shelf;
     } else {
         document.getElementById('storage_condition').value = '';
-        document.getElementById('shelf_life').value = '';
+        document.getElementById('shelf_life').value        = '';
     }
 
-    updateExpiryDate();  // Call after setting shelf life
+    updateExpiryDate();
 }
 
 function updateExpiryDate() {
     const collectionDate = document.getElementById('collection_date').value;
-    const shelfLife = parseInt(document.getElementById('shelf_life').value);
+    const shelfLife      = parseInt(document.getElementById('shelf_life').value);
 
     if (collectionDate && shelfLife) {
         const date = new Date(collectionDate);
         date.setDate(date.getDate() + shelfLife);
 
         const yyyy = date.getFullYear();
-        const mm = String(date.getMonth() + 1).padStart(2, '0');
-        const dd = String(date.getDate()).padStart(2, '0');
+        const mm   = String(date.getMonth() + 1).padStart(2, '0');
+        const dd   = String(date.getDate()).padStart(2, '0');
         document.getElementById('expiry_date').value = `${yyyy}-${mm}-${dd}`;
     } else {
         document.getElementById('expiry_date').value = '';
